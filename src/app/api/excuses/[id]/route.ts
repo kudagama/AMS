@@ -20,8 +20,12 @@ export async function PATCH(request: Request, context: RouteContext) {
       return NextResponse.json({ error: 'Exception log not found' }, { status: 404 });
     }
 
+    if (excuse.status !== 'PENDING' || !['APPROVED', 'REJECTED'].includes(status)) {
+      return NextResponse.json({ error: 'Invalid exception status transition' }, { status: 409 });
+    }
+
     const updatedExcuse = await ExcuseLogModel.findOneAndUpdate(
-      { id },
+      { id, status: 'PENDING' },
       {
         $set: {
           status,
@@ -32,12 +36,14 @@ export async function PATCH(request: Request, context: RouteContext) {
           updatedAt: new Date().toISOString(),
         },
       },
-      { new: true }
+      { new: true, runValidators: true }
     );
+
+    if (!updatedExcuse) return NextResponse.json({ error: 'Exception was already reviewed' }, { status: 409 });
 
     // Append Audit Trail
     await AuditLogModel.create({
-      id: `aud-${Date.now().toString().slice(-4)}`,
+      id: `aud-${crypto.randomUUID()}`,
       actorId: approverId || 'TL-1002',
       actorName: approverName || 'David Kim (Team Leader)',
       actorRole: actorRole || 'TEAM_LEADER',
