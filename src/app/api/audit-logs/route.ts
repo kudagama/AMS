@@ -1,21 +1,14 @@
 import { NextResponse } from 'next/server';
 import { connectToDatabase, isDatabaseConnected } from '@/lib/mongodb';
 import { AuditLogModel } from '@/models/AuditLog';
-import { MOCK_AUDIT_LOGS } from '@/lib/mock-data';
 
 export async function GET() {
   try {
     const isConnected = await isDatabaseConnected();
-    if (!isConnected) {
-      return NextResponse.json(MOCK_AUDIT_LOGS);
-    }
+    if (!isConnected) return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
 
     await connectToDatabase();
-    let logs = await AuditLogModel.find({}).sort({ createdAt: -1 }).lean();
-    if (logs.length === 0) {
-      await AuditLogModel.insertMany(MOCK_AUDIT_LOGS);
-      logs = await AuditLogModel.find({}).sort({ createdAt: -1 }).lean();
-    }
+    const logs = await AuditLogModel.find({}).sort({ createdAt: -1 }).lean();
 
     return NextResponse.json(logs);
   } catch (error) {
