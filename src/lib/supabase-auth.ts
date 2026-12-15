@@ -36,3 +36,9 @@ export async function managementWrite(path: string, method: 'POST' | 'PATCH', da
   });
   if (!res.ok) throw new Error('Save failed: ' + (await res.json()).message);
 }
+
+export async function amsRpc(name:string, args:Record<string,unknown>) {
+ if (!url || !key || !accessToken) throw new Error('Sign in required');
+ const res=await fetch(url+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify(args)});
+ if(!res.ok) throw new Error((await res.json()).message || 'Operation failed');
+}
