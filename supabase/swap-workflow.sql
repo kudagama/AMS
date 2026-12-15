@@ -1,12 +1,13 @@
 BEGIN;
 CREATE OR REPLACE FUNCTION public.ams_check_swap(p_a uuid,p_b uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE a public.shifts%ROWTYPE; b public.shifts%ROWTYPE; s public.shifts%ROWTYPE; incoming public.shifts%ROWTYPE; who uuid; st timestamp; en timestamp; os timestamp; oe timestamp;
+DECLARE a public.shifts%ROWTYPE; b public.shifts%ROWTYPE; s public.shifts%ROWTYPE; incoming public.shifts%ROWTYPE; who uuid; i integer; st timestamp; en timestamp; os timestamp; oe timestamp;
 BEGIN
  SELECT * INTO a FROM public.shifts WHERE id=p_a;
  SELECT * INTO b FROM public.shifts WHERE id=p_b;
  IF a.id IS NULL OR b.id IS NULL OR a.user_id=b.user_id OR a.type IS NULL OR b.type IS NULL OR a.type='OFF_DAY' OR b.type='OFF_DAY' OR a.start_time=a.end_time OR b.start_time=b.end_time THEN RAISE EXCEPTION 'Invalid shifts'; END IF;
- FOR who,incoming IN SELECT a.user_id,b UNION ALL SELECT b.user_id,a LOOP
+ FOR i IN 1..2 LOOP
+ IF i=1 THEN who:=a.user_id; incoming:=b; ELSE who:=b.user_id; incoming:=a; END IF;
  st:=incoming.shift_date+incoming.start_time;
  en:=incoming.shift_date+incoming.end_time+CASE WHEN incoming.end_time<incoming.start_time THEN interval '1 day' ELSE interval '0' END;
  FOR s IN SELECT * FROM public.shifts WHERE user_id=who AND id NOT IN(p_a,p_b) AND status IS DISTINCT FROM 'CANCELLED' AND type IS DISTINCT FROM 'OFF_DAY' LOOP
