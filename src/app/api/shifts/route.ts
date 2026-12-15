@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { connectToDatabase, isDatabaseConnected } from '@/lib/mongodb';
 import { ShiftModel } from '@/models/Shift';
-import { MOCK_SHIFTS } from '@/lib/mock-data';
 
 export async function GET(request: Request) {
   try {
@@ -10,23 +9,14 @@ export async function GET(request: Request) {
     const shiftDate = searchParams.get('shiftDate');
 
     const isConnected = await isDatabaseConnected();
-    if (!isConnected) {
-      let filtered = [...MOCK_SHIFTS];
-      if (userId) filtered = filtered.filter((s) => s.userId === userId);
-      if (shiftDate) filtered = filtered.filter((s) => s.shiftDate === shiftDate);
-      return NextResponse.json(filtered);
-    }
+    if (!isConnected) return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
 
     await connectToDatabase();
     const query: Record<string, unknown> = {};
     if (userId) query.userId = userId;
     if (shiftDate) query.shiftDate = shiftDate;
 
-    let shifts = await ShiftModel.find(query).sort({ shiftDate: 1 }).lean();
-    if (shifts.length === 0 && !userId && !shiftDate) {
-      await ShiftModel.insertMany(MOCK_SHIFTS);
-      shifts = await ShiftModel.find({}).sort({ shiftDate: 1 }).lean();
-    }
+    const shifts = await ShiftModel.find(query).sort({ shiftDate: 1 }).lean();
 
     return NextResponse.json(shifts);
   } catch (error) {
@@ -43,7 +33,7 @@ export async function POST(request: Request) {
     await connectToDatabase();
 
     const newShift = await ShiftModel.create({
-      id: body.id || `sh-${Date.now().toString().slice(-5)}`,
+      id: body.id || `sh-${crypto.randomUUID()}`,
       userId: body.userId,
       userName: body.userName,
       userRole: body.userRole || 'AGENT',
