@@ -94,7 +94,7 @@ export function AdminPortal({
   const onShiftCount = co1Agents.filter((a) => a.currentShiftStatus === 'ON_SHIFT').length;
 
   const handleApproveSwap = (swapId: string) => {
-    onUpdateSwapStatus(swapId, 'APPROVED_BY_TL', 'Approved by Team Leader David Kim', currentUser.id);
+    onUpdateSwapStatus(swapId, 'APPROVED_BY_TL', `Approved by ${currentUser.name}`, currentUser.id);
     toast({ type: 'success', title: 'Shift Swap Approved', message: 'Roster updated successfully.' });
   };
 
@@ -104,10 +104,10 @@ export function AdminPortal({
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col font-sans antialiased">
+    <div className="ams-workspace min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col font-sans antialiased">
       
       {/* Top Bar for Team Leader */}
-      <header className="sticky top-0 z-40 bg-white border-b border-slate-200/90 shadow-xs">
+      <header className="ams-header sticky top-0 z-40 bg-white border-b border-slate-200/90 shadow-xs">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           
           {/* Identity */}
@@ -142,7 +142,7 @@ export function AdminPortal({
           <div className="flex items-center gap-3">
             <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs font-semibold text-slate-600">
               <Clock className="w-3.5 h-3.5 text-slate-400" />
-              <span>{currentTime || '03:45 PM'}</span>
+              <span>{currentTime || '—'}</span>
             </div>
 
             <button
@@ -196,9 +196,11 @@ export function AdminPortal({
         </div>
 
         {/* TL Navigation Tabs */}
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center gap-1 border-t border-slate-100 py-1 overflow-x-auto">
+        <div className="ams-navigation" aria-label="Workspace navigation">
+          <div className="ams-brand"><strong>AMS<span>.</span></strong><small>WORKFORCE MANAGEMENT</small></div>
           <button
             onClick={() => setActiveTab('approvals')}
+            aria-current={activeTab === 'approvals' ? 'page' : undefined}
             className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 ${
               activeTab === 'approvals'
                 ? 'bg-slate-900 text-white shadow-xs'
@@ -215,6 +217,7 @@ export function AdminPortal({
 
           <button
             onClick={() => setActiveTab('team')}
+            aria-current={activeTab === 'team' ? 'page' : undefined}
             className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
               activeTab === 'team'
                 ? 'bg-slate-900 text-white shadow-xs'
@@ -226,6 +229,7 @@ export function AdminPortal({
 
           <button
             onClick={() => setActiveTab('swaps')}
+            aria-current={activeTab === 'swaps' ? 'page' : undefined}
             className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
               activeTab === 'swaps'
                 ? 'bg-slate-900 text-white shadow-xs'
@@ -237,6 +241,7 @@ export function AdminPortal({
 
           <button
             onClick={() => setActiveTab('excuses')}
+            aria-current={activeTab === 'excuses' ? 'page' : undefined}
             className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
               activeTab === 'excuses'
                 ? 'bg-slate-900 text-white shadow-xs'
@@ -248,6 +253,7 @@ export function AdminPortal({
 
           <button
             onClick={() => setActiveTab('roster')}
+            aria-current={activeTab === 'roster' ? 'page' : undefined}
             className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
               activeTab === 'roster'
                 ? 'bg-slate-900 text-white shadow-xs'
@@ -259,6 +265,7 @@ export function AdminPortal({
 
           <button
             onClick={() => setActiveTab('audit')}
+            aria-current={activeTab === 'audit' ? 'page' : undefined}
             className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
               activeTab === 'audit'
                 ? 'bg-slate-900 text-white shadow-xs'
@@ -271,7 +278,9 @@ export function AdminPortal({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-6 py-6 w-full space-y-6">
+      <main className="ams-main flex-1 mx-auto px-4 sm:px-6 py-6 w-full space-y-6">
+        <section className="ams-hero"><div><p>SUPERVISOR WORKSPACE</p><h2>Operations overview</h2><span>Monitor workforce activity and manage approvals.</span></div><div className="ams-actions"><button onClick={() => setActiveTab('roster')}>View roster</button><button onClick={() => setActiveTab('team')}>Team directory</button></div></section>
+        <section className="ams-kpis">{[{label:'Team agents',value:co1Agents.length,tab:'team'},{label:'On shift',value:onShiftCount,tab:'team'},{label:'Pending swaps',value:pendingSwaps.length,tab:'approvals'},{label:'Pending exceptions',value:excuses.filter(e => e.status === 'PENDING').length,tab:'excuses'}].map(k => <button key={k.label} onClick={() => setActiveTab(k.tab as typeof activeTab)}><span>{k.label}</span><strong>{k.value}</strong><small>View details →</small></button>)}</section>
 
         {/* Tab 1: Clearance Queue */}
         {activeTab === 'approvals' && (
