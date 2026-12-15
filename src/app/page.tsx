@@ -11,7 +11,7 @@ import {
   ExcuseStatus,
   SwapStatus
 } from '@/lib/types';
-import { supabaseRead, signOut, amsRpc } from '@/lib/supabase-auth';
+import { supabaseRead, signOut, amsRpc, managementWrite } from '@/lib/supabase-auth';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { ShiftSwapModal } from '@/components/shifts/ShiftSwapModal';
 import { ExcuseFormModal } from '@/components/excuses/ExcuseFormModal';
@@ -82,6 +82,23 @@ function AMSAppContent() {
     void load();
     return () => { active = false; };
   }, [userId, revision]);
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    let running = false;
+    async function refreshAlerts() {
+      if (running) return;
+      running = true;
+      try {
+        const rows = await supabaseRead('notifications?select=*&order=created_at.desc&limit=100');
+        if (active) setNotifications(rows.map((n:any)=>({id:n.id,title:n.title,message:n.message,type:n.type.toLowerCase(),timestamp:n.created_at,read:n.is_read})));
+      } catch { /* Keep existing alerts on transient failure. */ }
+      finally { running = false; }
+    }
+    const timer = setInterval(refreshAlerts,15000);
+    return ()=>{active=false;clearInterval(timer);};
+  },[userId]);
 
   if (!currentUser) {
     return <LoginView onLogin={(user) => setCurrentUser(user)} availableUsers={allUsers} />;
@@ -192,7 +209,7 @@ function AMSAppContent() {
               <div className="flex items-center justify-between pb-4 border-b border-slate-800">
                 <div className="flex items-center gap-2">
                   <Bell className="w-4 h-4 text-sky-400" />
-                  <h3 className="text-sm font-bold text-white">Notifications & Alerts</h3>
+                  <h3 className="text-sm font-bold text-white">Notifications & Alerts ({notifications.filter(n=>!n.read).length} unread)</h3>
                 </div>
                 <button
                   onClick={() => setIsNotificationsOpen(false)}
@@ -206,23 +223,27 @@ function AMSAppContent() {
                 {notifications.map((n) => (
                   <div
                     key={n.id}
-                    className="p-3.5 rounded-xl border border-slate-800 bg-slate-950/70 space-y-1"
+                    className={'p-3.5 rounded-xl border bg-slate-950/70 space-y-1 '+(n.read?'border-slate-800':'border-sky-500')}
                   >
                     <div className="flex items-center justify-between">
                       <p className="text-xs font-semibold text-white">{n.title}</p>
-                      <span className="text-[10px] text-slate-500">{n.timestamp}</span>
+                      <span className="text-[10px] text-slate-500">{new Date(n.timestamp).toLocaleString('en-GB',{timeZone:'Asia/Colombo'})}</span>
                     </div>
                     <p className="text-[11px] text-slate-400">{n.message}</p>
+                    {!n.read && <button className="text-xs text-sky-400" onClick={async()=>{try{await managementWrite('notifications?id=eq.'+encodeURIComponent(n.id)+'&user_id=eq.'+encodeURIComponent(currentUser.id),'PATCH',{is_read:true});setNotifications(prev=>prev.map(x=>x.id===n.id?{...x,read:true}:x));}catch(e){toast({type:'error',title:'Unable to mark alert as read'});}}}>Mark as read</button>}
                   </div>
                 ))}
               </div>
             </div>
 
             <button
-              onClick={() => {
-                setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-                setIsNotificationsOpen(false);
-                toast({ type: 'info', title: 'All alerts marked as read' });
+              onClick={async () => {
+                try {
+                  await managementWrite('notifications?user_id=eq.'+encodeURIComponent(currentUser.id)+'&is_read=eq.false','PATCH',{is_read:true});
+                  setNotifications(prev=>prev.map(n=>({...n,read:true})));
+                  setRevision(v=>v+1);
+                  toast({type:'success',title:'Alerts marked as read'});
+                } catch(e) { toast({type:'error',title:'Unable to mark alerts as read',message:e instanceof Error?e.message:'Try again'}); }
               }}
               className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-xs font-medium text-slate-300 transition-colors"
             >
