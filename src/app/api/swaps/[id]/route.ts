@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { connectToDatabase, isDatabaseConnected } from '@/lib/mongodb';
+import { connectToDatabase } from '@/lib/mongodb';
 import { ShiftSwapModel } from '@/models/ShiftSwap';
 import { ShiftModel } from '@/models/Shift';
 import { AuditLogModel } from '@/models/AuditLog';
@@ -21,6 +21,14 @@ export async function PATCH(request: Request, context: RouteContext) {
       return NextResponse.json({ error: 'Shift swap not found' }, { status: 404 });
     }
 
+    const allowed = swap.status === 'PENDING_PEER'
+      ? ['PEER_ACCEPTED', 'REJECTED', 'CANCELLED']
+      : swap.status === 'PEER_ACCEPTED'
+        ? ['APPROVED_BY_TL', 'REJECTED', 'CANCELLED'] : [];
+    if (!allowed.includes(status)) {
+      return NextResponse.json({ error: 'Invalid swap status transition' }, { status: 409 });
+    }
+
     const updateFields: Record<string, unknown> = {
       status,
       updatedAt: new Date().toISOString(),
@@ -38,10 +46,12 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     const updatedSwap = await ShiftSwapModel.findOneAndUpdate(
-      { id },
+      { id, status: swap.status },
       { $set: updateFields },
-      { new: true }
+      { new: true, runValidators: true }
     );
+
+    if (!updatedSwap) return NextResponse.json({ error: 'Swap was already updated' }, { status: 409 });
 
     // If approved by TL, actually swap assignments on roster!
     if (status === 'APPROVED_BY_TL') {
@@ -80,7 +90,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     // Append Audit Log
     await AuditLogModel.create({
-      id: `aud-${Date.now().toString().slice(-4)}`,
+      id: `aud-${crypto.randomUUID()}`,
       actorId: approverId || swap.targetPeerId,
       actorName: approverName || swap.targetPeerName,
       actorRole: actorRole || 'AGENT',
