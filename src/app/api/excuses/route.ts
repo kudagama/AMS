@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import { connectToDatabase, isDatabaseConnected } from '@/lib/mongodb';
 import { ExcuseLogModel } from '@/models/ExcuseLog';
 import { AuditLogModel } from '@/models/AuditLog';
-import { MOCK_EXCUSES } from '@/lib/mock-data';
 
 export async function GET(request: Request) {
   try {
@@ -12,13 +11,7 @@ export async function GET(request: Request) {
     const category = searchParams.get('category');
 
     const isConnected = await isDatabaseConnected();
-    if (!isConnected) {
-      let filtered = [...MOCK_EXCUSES];
-      if (userId) filtered = filtered.filter((e) => e.userId === userId);
-      if (status) filtered = filtered.filter((e) => e.status === status);
-      if (category) filtered = filtered.filter((e) => e.category === category);
-      return NextResponse.json(filtered);
-    }
+    if (!isConnected) return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
 
     await connectToDatabase();
     const query: Record<string, unknown> = {};
@@ -26,11 +19,7 @@ export async function GET(request: Request) {
     if (status) query.status = status;
     if (category) query.category = category;
 
-    let excuses = await ExcuseLogModel.find(query).sort({ fromTime: -1 }).lean();
-    if (excuses.length === 0 && !userId && !status && !category) {
-      await ExcuseLogModel.insertMany(MOCK_EXCUSES);
-      excuses = await ExcuseLogModel.find({}).sort({ fromTime: -1 }).lean();
-    }
+    const excuses = await ExcuseLogModel.find(query).sort({ fromTime: -1 }).lean();
 
     return NextResponse.json(excuses);
   } catch (error) {
@@ -46,7 +35,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     await connectToDatabase();
 
-    const excuseId = body.id || `exc-${Date.now().toString().slice(-4)}`;
+    const excuseId = body.id || `exc-${crypto.randomUUID()}`;
 
     const newExcuse = await ExcuseLogModel.create({
       id: excuseId,
@@ -70,7 +59,7 @@ export async function POST(request: Request) {
 
     // Append Audit Trail
     await AuditLogModel.create({
-      id: `aud-${Date.now().toString().slice(-4)}`,
+      id: `aud-${crypto.randomUUID()}`,
       actorId: body.userId,
       actorName: body.userName,
       actorRole: 'AGENT',
