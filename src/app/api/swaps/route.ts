@@ -3,7 +3,6 @@ import { connectToDatabase, isDatabaseConnected } from '@/lib/mongodb';
 import { ShiftSwapModel } from '@/models/ShiftSwap';
 import { ShiftModel } from '@/models/Shift';
 import { AuditLogModel } from '@/models/AuditLog';
-import { MOCK_SWAPS } from '@/lib/mock-data';
 
 export async function GET(request: Request) {
   try {
@@ -12,18 +11,7 @@ export async function GET(request: Request) {
     const status = searchParams.get('status');
 
     const isConnected = await isDatabaseConnected();
-    if (!isConnected) {
-      let filtered = [...MOCK_SWAPS];
-      if (userId) {
-        filtered = filtered.filter(
-          (s) => s.requesterId === userId || s.targetPeerId === userId
-        );
-      }
-      if (status) {
-        filtered = filtered.filter((s) => s.status === status);
-      }
-      return NextResponse.json(filtered);
-    }
+    if (!isConnected) return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
 
     await connectToDatabase();
     const query: Record<string, unknown> = {};
@@ -34,11 +22,7 @@ export async function GET(request: Request) {
       query.status = status;
     }
 
-    let swaps = await ShiftSwapModel.find(query).sort({ createdAt: -1 }).lean();
-    if (swaps.length === 0 && !userId && !status) {
-      await ShiftSwapModel.insertMany(MOCK_SWAPS);
-      swaps = await ShiftSwapModel.find({}).sort({ createdAt: -1 }).lean();
-    }
+    const swaps = await ShiftSwapModel.find(query).sort({ createdAt: -1 }).lean();
 
     return NextResponse.json(swaps);
   } catch (error) {
@@ -54,7 +38,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     await connectToDatabase();
 
-    const swapId = body.id || `sw-${Date.now().toString().slice(-4)}`;
+    const swapId = body.id || `sw-${crypto.randomUUID()}`;
 
     const newSwap = await ShiftSwapModel.create({
       id: swapId,
@@ -92,7 +76,7 @@ export async function POST(request: Request) {
 
     // Append Audit Trail
     await AuditLogModel.create({
-      id: `aud-${Date.now().toString().slice(-4)}`,
+      id: `aud-${crypto.randomUUID()}`,
       actorId: body.requesterId,
       actorName: body.requesterName,
       actorRole: 'AGENT',
