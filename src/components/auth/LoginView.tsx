@@ -25,6 +25,7 @@ export function LoginView({ onLogin, availableUsers = MOCK_USERS }: LoginViewPro
   const [password, setPassword] = useState('••••••••••••');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   const agents = availableUsers.filter((u) => u.role === 'AGENT');
   const supervisors = availableUsers.filter((u) => u.role === 'TEAM_LEADER' || u.role === 'ADMIN');
@@ -44,12 +45,16 @@ export function LoginView({ onLogin, availableUsers = MOCK_USERS }: LoginViewPro
     setTimeout(() => {
       const found = availableUsers.find((u) => u.email.toLowerCase() === email.toLowerCase()) || 
         (roleMode === 'ADMIN' ? supervisors[0] : agents[0]);
+      if (!found) { setError('No matching account is available. Check the database connection and user records.'); setIsSubmitting(false); return; }
+      setError('');
       onLogin(found);
       setIsSubmitting(false);
     }, 250);
   };
 
   const handleQuickLogin = (user: User) => {
+    if (!user) { setError('No account is available for this role.'); return; }
+    setError('');
     onLogin(user);
   };
 
@@ -104,6 +109,7 @@ export function LoginView({ onLogin, availableUsers = MOCK_USERS }: LoginViewPro
 
           {/* Form */}
           <form onSubmit={handleManualSubmit} className="space-y-4">
+            {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
                 Work Email
