@@ -11,7 +11,7 @@ import {
   ExcuseStatus,
   SwapStatus
 } from '@/lib/types';
-import { supabaseRead, signOut } from '@/lib/supabase-auth';
+import { supabaseRead, signOut, amsRpc } from '@/lib/supabase-auth';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { ShiftSwapModal } from '@/components/shifts/ShiftSwapModal';
 import { ExcuseFormModal } from '@/components/excuses/ExcuseFormModal';
@@ -26,6 +26,7 @@ function AMSAppContent() {
 
   // App state
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [revision, setRevision] = useState(0);
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
 
@@ -57,21 +58,23 @@ function AMSAppContent() {
     let active = true;
     async function load() {
       try {
-        const [profiles, roster, alerts] = await Promise.all([
+        const [profiles, roster, alerts, exceptionRows] = await Promise.all([
           supabaseRead('profiles?select=*,departments(name),shift_groups(name)'),
           supabaseRead('shifts?select=*'),
-          supabaseRead('notifications?select=*&order=created_at.desc')
+          supabaseRead('notifications?select=*&order=created_at.desc'),
+          supabaseRead('excuse_logs?select=*&order=created_at.desc')
         ]);
         if (!active) return;
         const users: User[] = profiles.map((p: any) => ({id:p.id,name:p.name,email:p.email,role:p.role,agentId:p.agent_id || '',department:p.departments?.name || '',shiftGroup:p.shift_groups?.name || '',isActive:p.is_active,currentShiftStatus:p.current_shift_status,avatarUrl:p.avatar_url}));
         setAllUsers(users);
+        setExcuses(exceptionRows.map((e: any) => { const u=users.find(x=>x.id===e.user_id); return {id:e.id,userId:e.user_id,userName:u?.name||'Agent',agentId:u?.agentId||'',department:u?.department||'',shiftGroup:u?.shiftGroup,category:e.category,subCategory:e.sub_category||'',reason:e.reason||'',remarks:e.remarks,fromTime:e.from_time,toTime:e.to_time,durationMinutes:e.duration_minutes,status:e.status,tlApproverId:e.approver_id,tlFeedback:e.approval_notes,reviewedAt:e.reviewed_at,createdAt:e.created_at,updatedAt:e.reviewed_at||e.created_at}; }));
         setShifts(roster.map((s: any) => ({id:s.id,userId:s.user_id,userName:users.find(u=>u.id===s.user_id)?.name,shiftDate:s.shift_date,startTime:s.start_time.slice(0,5),endTime:s.end_time.slice(0,5),type:s.type || 'MORNING',shiftCode:s.shift_code,status:s.status,location:s.location || 'ON_SITE',notes:s.notes,allowSwap:s.allow_swap})));
         setNotifications(alerts.map((n: any) => ({id:n.id,title:n.title,message:n.message,type:n.type.toLowerCase(),timestamp:n.created_at,read:n.is_read})));
       } catch (e) { if(active) toast({type:'error',title:'Unable to load Supabase data',message:e instanceof Error?e.message:'Try signing in again.'}); }
     }
     void load();
     return () => { active = false; };
-  }, [userId]);
+  }, [userId, revision]);
 
   if (!currentUser) {
     return <LoginView onLogin={(user) => setCurrentUser(user)} availableUsers={allUsers} />;
@@ -99,7 +102,7 @@ function AMSAppContent() {
   };
 
   const handleExcuseCreated = async (newExcuse: ExcuseLog) => {
-    toast({type:'error',title:'Not saved',message:'This workflow is awaiting Supabase migration.'});
+    try { await amsRpc('submit_excuse',{p_category:newExcuse.category,p_sub_category:newExcuse.subCategory,p_reason:newExcuse.reason,p_from:newExcuse.fromTime,p_to:newExcuse.toTime,p_remarks:newExcuse.remarks||null}); setRevision(v=>v+1); toast({type:'success',title:'Saved successfully'}); } catch(e) { toast({type:'error',title:'Not saved',message:e instanceof Error?e.message:'Operation failed'}); }
   };
 
   const handleUpdateExcuseStatus = async (
@@ -107,7 +110,7 @@ function AMSAppContent() {
     status: ExcuseStatus, 
     feedback?: string
   ) => {
-    toast({type:'error',title:'Not saved',message:'This workflow is awaiting Supabase migration.'});
+    try { await amsRpc('review_excuse',{p_id:excuseId,p_status:status,p_notes:feedback||null}); setRevision(v=>v+1); toast({type:'success',title:'Saved successfully'}); } catch(e) { toast({type:'error',title:'Not saved',message:e instanceof Error?e.message:'Operation failed'}); }
   };
 
   return (
