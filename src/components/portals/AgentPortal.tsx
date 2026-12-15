@@ -96,8 +96,9 @@ export function AgentPortal({
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   // Assigned Shift timings for Today (using Roster Time Structure)
-  const myShift = shifts.find((s) => s.userId === currentUser.id);
-  const shiftTimes = formatRosterShiftTime(myShift || { startTime: '13:00', endTime: '22:00', shiftCode: '1:00 PM - 10:00 PM' });
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const myShift = shifts.find((s) => s.userId === currentUser.id && s.shiftDate === today);
+  const shiftTimes = myShift ? formatRosterShiftTime(myShift) : 'No shift scheduled';
   const shiftTitle = shiftTimes.includes('1:00 PM') ? 'Evening Shift' :
                      shiftTimes.includes('7:00 AM') || shiftTimes.includes('8:00 AM') ? 'Morning Shift' :
                      shiftTimes.includes('4:00 PM') ? 'Overnight Shift' :
@@ -105,13 +106,13 @@ export function AgentPortal({
   const shiftBreaks = getRosterBreaksForShift(shiftTimes);
 
   // Team Leader on duty
-  const teamLeader = allUsers.find((u) => u.role === 'TEAM_LEADER') || { name: 'David Kim' };
+  const teamLeader = allUsers.find((u) => u.role === 'TEAM_LEADER') || { name: 'Not assigned' };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col font-sans antialiased">
+    <div className="ams-workspace min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col font-sans antialiased">
       
       {/* 1. TOP BAR / AGENT HEADER (Clean & Minimal) */}
-      <header className="sticky top-0 z-40 bg-white border-b border-slate-200/90 shadow-xs">
+      <header className="ams-header sticky top-0 z-40 bg-white border-b border-slate-200/90 shadow-xs">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           
           {/* Left: Contact Center Identity & Shift Status */}
@@ -135,7 +136,7 @@ export function AgentPortal({
                 {/* Current Shift Status Pill */}
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  On Shift: {shiftTimes}
+                  {shiftTimes}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 font-medium">
@@ -149,7 +150,7 @@ export function AgentPortal({
             {/* Current Time */}
             <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs font-semibold text-slate-600">
               <Clock className="w-3.5 h-3.5 text-slate-400" />
-              <span>{currentTime || '03:45 PM'}</span>
+              <span>{currentTime || '—'}</span>
             </div>
 
             {/* Notification Bell */}
@@ -209,9 +210,11 @@ export function AgentPortal({
         </div>
 
         {/* Navigation Tabs (Notion / Linear Style) */}
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center gap-1 border-t border-slate-100 py-1">
+        <div className="ams-navigation" aria-label="Workspace navigation">
+          <div className="ams-brand"><strong>AMS<span>.</span></strong><small>WORKFORCE MANAGEMENT</small></div>
           <button
             onClick={() => setActiveTab('overview')}
+            aria-current={activeTab === 'overview' ? 'page' : undefined}
             className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'overview'
                 ? 'bg-slate-900 text-white shadow-xs'
@@ -223,6 +226,7 @@ export function AgentPortal({
 
           <button
             onClick={() => setActiveTab('swaps')}
+            aria-current={activeTab === 'swaps' ? 'page' : undefined}
             className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
               activeTab === 'swaps'
                 ? 'bg-slate-900 text-white shadow-xs'
@@ -239,6 +243,7 @@ export function AgentPortal({
 
           <button
             onClick={() => setActiveTab('excuses')}
+            aria-current={activeTab === 'excuses' ? 'page' : undefined}
             className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'excuses'
                 ? 'bg-slate-900 text-white shadow-xs'
@@ -250,6 +255,7 @@ export function AgentPortal({
 
           <button
             onClick={() => setActiveTab('roster')}
+            aria-current={activeTab === 'roster' ? 'page' : undefined}
             className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'roster'
                 ? 'bg-slate-900 text-white shadow-xs'
@@ -262,7 +268,8 @@ export function AgentPortal({
       </header>
 
       {/* Main Container */}
-      <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-6 py-6 w-full space-y-6">
+      <main className="ams-main flex-1 mx-auto px-4 sm:px-6 py-6 w-full space-y-6">
+        <section className="ams-hero"><div><p>AGENT WORKSPACE</p><h2>Welcome, {currentUser.name}</h2><span>Manage your schedule, shift exchanges and exceptions.</span></div><div className="ams-actions"><button onClick={() => onOpenSwapModal()}>Request swap</button><button onClick={onOpenExcuseModal}>Log exception</button></div></section>
 
         {/* TODAY'S SHIFT CARD (Simple & Clear) */}
         <div className="p-6 bg-white rounded-3xl border border-slate-200/90 shadow-xs space-y-4">
@@ -277,7 +284,7 @@ export function AgentPortal({
             </div>
             <div className="flex items-center gap-2">
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Active On Shift
+                {currentUser.currentShiftStatus.replaceAll('_', ' ')}
               </span>
             </div>
           </div>
@@ -285,10 +292,10 @@ export function AgentPortal({
           {/* Details Grid: Remaining Hours, TL on Duty, Breaks */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
             <div className="p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
-              <span className="text-xs font-medium text-slate-400">Remaining Duty</span>
+              <span className="text-xs font-medium text-slate-400">Scheduled hours</span>
               <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1.5">
                 <Clock className="w-4 h-4 text-blue-600" />
-                4h 15m remaining
+                {myShift ? shiftTimes : 'Not scheduled'}
               </p>
             </div>
 
@@ -363,7 +370,7 @@ export function AgentPortal({
                   {myExcuses.reduce((sum, e) => sum + e.durationMinutes, 0)} <span className="text-xs font-normal text-slate-400">mins</span>
                 </p>
                 <span className="text-[11px] text-emerald-600 font-semibold mt-1 inline-block">
-                  Within allowance ✓
+                  Recorded downtime
                 </span>
               </div>
             </div>
