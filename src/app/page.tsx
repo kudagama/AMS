@@ -11,15 +11,14 @@ import {
   ExcuseStatus,
   SwapStatus
 } from '@/lib/types';
-import { 
-  MOCK_USERS } from '@/lib/mock-data';
+import { supabaseRead, signOut } from '@/lib/supabase-auth';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { ShiftSwapModal } from '@/components/shifts/ShiftSwapModal';
 import { ExcuseFormModal } from '@/components/excuses/ExcuseFormModal';
 import { LoginView } from '@/components/auth/LoginView';
 import { AgentPortal } from '@/components/portals/AgentPortal';
 import { AdminPortal } from '@/components/portals/AdminPortal';
-import { api } from '@/lib/api-client';
+
 import { Bell, X } from 'lucide-react';
 
 function AMSAppContent() {
@@ -52,46 +51,27 @@ function AMSAppContent() {
     }
   }, [isDarkMode]);
 
-  // Initial load from MongoDB via REST API routes
+  const userId = currentUser?.id;
   useEffect(() => {
-    let isMounted = true;
-    async function loadDataFromMongo() {
+    if (!userId) return;
+    let active = true;
+    async function load() {
       try {
-        const users = await api.getUsers();
-        if (isMounted) setAllUsers(users);
-        const [usersData, shiftsData, swapsData, excusesData, auditData, notifData] =
-          await Promise.all([
-            Promise.resolve(users),
-            api.getShifts(),
-            api.getSwaps(),
-            api.getExcuses(),
-            api.getAuditLogs(),
-            api.getNotifications(),
-          ]);
-
-        if (isMounted) {
-          if (usersData) {
-            setAllUsers(usersData);
-            // Re-bind current user to matched DB record if available
-            setCurrentUser((prev) => (prev ? usersData.find((u) => u.id === prev.id) || prev : prev));
-          }
-          if (shiftsData) setShifts(shiftsData);
-          if (swapsData) setSwaps(swapsData);
-          if (excusesData) setExcuses(excusesData);
-          if (auditData) setAuditLogs(auditData);
-          if (notifData) setNotifications(notifData);
-        }
-      } catch (err) {
-        console.error('Unable to load AMS data:', err);
-        if (isMounted) toast({ type: 'error', title: 'Unable to load data', message: 'Check your connection and reload the page.' });
-      }
+        const [profiles, roster, alerts] = await Promise.all([
+          supabaseRead('profiles?select=*,departments(name),shift_groups(name)'),
+          supabaseRead('shifts?select=*'),
+          supabaseRead('notifications?select=*&order=created_at.desc')
+        ]);
+        if (!active) return;
+        const users: User[] = profiles.map((p: any) => ({id:p.id,name:p.name,email:p.email,role:p.role,agentId:p.agent_id || '',department:p.departments?.name || '',shiftGroup:p.shift_groups?.name || '',isActive:p.is_active,currentShiftStatus:p.current_shift_status,avatarUrl:p.avatar_url}));
+        setAllUsers(users);
+        setShifts(roster.map((s: any) => ({id:s.id,userId:s.user_id,userName:users.find(u=>u.id===s.user_id)?.name,shiftDate:s.shift_date,startTime:s.start_time.slice(0,5),endTime:s.end_time.slice(0,5),type:s.type || 'MORNING',shiftCode:s.shift_code,status:s.status,location:s.location || 'ON_SITE',notes:s.notes,allowSwap:s.allow_swap})));
+        setNotifications(alerts.map((n: any) => ({id:n.id,title:n.title,message:n.message,type:n.type.toLowerCase(),timestamp:n.created_at,read:n.is_read})));
+      } catch (e) { if(active) toast({type:'error',title:'Unable to load Supabase data',message:e instanceof Error?e.message:'Try signing in again.'}); }
     }
-
-    loadDataFromMongo();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    void load();
+    return () => { active = false; };
+  }, [userId]);
 
   if (!currentUser) {
     return <LoginView onLogin={(user) => setCurrentUser(user)} availableUsers={allUsers} />;
@@ -106,42 +86,7 @@ function AMSAppContent() {
   };
 
   const handleSwapCreated = async (newSwap: ShiftSwap) => {
-    // 1. Optimistic local update
-    setSwaps((prev) => [newSwap, ...prev]);
-    setShifts((prev) =>
-      prev.map((s) => {
-        if (s.id === newSwap.requesterShiftId || s.id === newSwap.targetShiftId) {
-          return { ...s, status: 'SWAP_PENDING', allowSwap: false };
-        }
-        return s;
-      })
-    );
-
-    // 2. Persist to MongoDB via API
-    try {
-      await api.createSwap(newSwap);
-    } catch (e) {
-      console.warn('Saved locally, API sync note:', e);
-    }
-
-    // Append Audit Log
-    const audit: AuditLog = {
-      id: `aud-${Date.now().toString().slice(-4)}`,
-      actorId: currentUser.id,
-      actorName: currentUser.name,
-      actorRole: currentUser.role,
-      action: 'SWAP_REQUEST_INITIATED',
-      entity: 'ShiftSwap',
-      entityId: newSwap.id,
-      details: {
-        targetPeer: newSwap.targetPeerName,
-        offeredShift: newSwap.requesterShift.type,
-        requestedShift: newSwap.targetShift.type,
-      },
-      ipAddress: '127.0.0.1',
-      createdAt: new Date().toISOString(),
-    };
-    setAuditLogs((prev) => [audit, ...prev]);
+    toast({type:'error',title:'Not saved',message:'This workflow is awaiting Supabase migration.'});
   };
 
   const handleUpdateSwapStatus = async (
@@ -150,114 +95,11 @@ function AMSAppContent() {
     notes?: string,
     approverId?: string
   ) => {
-    // 1. Optimistic local update
-    setSwaps((prev) =>
-      prev.map((sw) => {
-        if (sw.id === swapId) {
-          return {
-            ...sw,
-            status: newStatus,
-            tlNotes: notes || sw.tlNotes,
-            tlApproverId: approverId || sw.tlApproverId,
-            tlApproverName: approverId ? currentUser.name : sw.tlApproverName,
-            tlReviewedAt: approverId ? new Date().toISOString() : sw.tlReviewedAt,
-            updatedAt: new Date().toISOString(),
-          };
-        }
-        return sw;
-      })
-    );
-
-    // If approved by TL, actually swap assignments on roster!
-    if (newStatus === 'APPROVED_BY_TL') {
-      const targetSwap = swaps.find((s) => s.id === swapId);
-      if (targetSwap) {
-        setShifts((prev) =>
-          prev.map((s) => {
-            if (s.id === targetSwap.requesterShiftId) {
-              return {
-                ...s,
-                userId: targetSwap.targetPeerId,
-                userName: targetSwap.targetPeerName,
-                status: 'SCHEDULED',
-                allowSwap: true,
-              };
-            }
-            if (s.id === targetSwap.targetShiftId) {
-              return {
-                ...s,
-                userId: targetSwap.requesterId,
-                userName: targetSwap.requesterName,
-                status: 'SCHEDULED',
-                allowSwap: true,
-              };
-            }
-            return s;
-          })
-        );
-      }
-    }
-
-    // 2. Persist to MongoDB via API
-    try {
-      await api.updateSwapStatus(
-        swapId,
-        newStatus,
-        notes,
-        approverId || currentUser.id,
-        currentUser.name,
-        currentUser.role
-      );
-    } catch (e) {
-      console.warn('Saved locally, API sync note:', e);
-    }
-
-    // Append Audit Log
-    const audit: AuditLog = {
-      id: `aud-${Date.now().toString().slice(-4)}`,
-      actorId: currentUser.id,
-      actorName: currentUser.name,
-      actorRole: currentUser.role,
-      action: `SWAP_${newStatus}`,
-      entity: 'ShiftSwap',
-      entityId: swapId,
-      details: { status: newStatus, notes },
-      ipAddress: '127.0.0.1',
-      createdAt: new Date().toISOString(),
-    };
-    setAuditLogs((prev) => [audit, ...prev]);
+    toast({type:'error',title:'Not saved',message:'This workflow is awaiting Supabase migration.'});
   };
 
   const handleExcuseCreated = async (newExcuse: ExcuseLog) => {
-    // 1. Optimistic local update
-    setExcuses((prev) => [newExcuse, ...prev]);
-
-    // 2. Persist to MongoDB via API
-    try {
-      await api.createExcuse(newExcuse);
-    } catch (e) {
-      console.warn('Saved locally, API sync note:', e);
-    }
-
-    // Append Audit Log
-    const audit: AuditLog = {
-      id: `aud-${Date.now().toString().slice(-4)}`,
-      actorId: currentUser.id,
-      actorName: currentUser.name,
-      actorRole: currentUser.role,
-      action: 'EXCUSE_LOGGED',
-      entity: 'ExcuseLog',
-      entityId: newExcuse.id,
-      details: {
-        category: newExcuse.category,
-        subCategory: newExcuse.subCategory,
-        durationMinutes: newExcuse.durationMinutes,
-        remarks: newExcuse.remarks,
-      },
-      ipAddress: '127.0.0.1',
-      createdAt: new Date().toISOString(),
-    };
-    setAuditLogs((prev) => [audit, ...prev]);
+    toast({type:'error',title:'Not saved',message:'This workflow is awaiting Supabase migration.'});
   };
 
   const handleUpdateExcuseStatus = async (
@@ -265,52 +107,7 @@ function AMSAppContent() {
     status: ExcuseStatus, 
     feedback?: string
   ) => {
-    // 1. Optimistic local update
-    setExcuses((prev) =>
-      prev.map((exc) => {
-        if (exc.id === excuseId) {
-          return {
-            ...exc,
-            status,
-            tlFeedback: feedback || exc.tlFeedback,
-            tlApproverId: currentUser.id,
-            tlApproverName: currentUser.name,
-            reviewedAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          };
-        }
-        return exc;
-      })
-    );
-
-    // 2. Persist to MongoDB via API
-    try {
-      await api.updateExcuseStatus(
-        excuseId,
-        status,
-        feedback,
-        currentUser.id,
-        currentUser.name,
-        currentUser.role
-      );
-    } catch (e) {
-      console.warn('Saved locally, API sync note:', e);
-    }
-
-    // Append Audit Log
-    const audit: AuditLog = {
-      id: `aud-${Date.now().toString().slice(-4)}`,
-      actorId: currentUser.id,
-      actorName: currentUser.name,
-      actorRole: currentUser.role,
-      action: `EXCUSE_${status}`,
-      entity: 'ExcuseLog',
-      entityId: excuseId,
-      details: { status, feedback },
-      ipAddress: '127.0.0.1',
-      createdAt: new Date().toISOString(),
-    };
-    setAuditLogs((prev) => [audit, ...prev]);
+    toast({type:'error',title:'Not saved',message:'This workflow is awaiting Supabase migration.'});
   };
 
   return (
@@ -324,16 +121,8 @@ function AMSAppContent() {
           excuses={excuses}
           auditLogs={auditLogs}
           notifications={notifications}
-          onSwitchUser={(u) => setCurrentUser(u)}
-          onSwitchToAgentPortal={() => {
-            const agent = allUsers.find((u) => u.role === 'AGENT') || MOCK_USERS[0];
-            setCurrentUser(agent);
-            toast({
-              type: 'info',
-              title: 'Switched to Agent Portal',
-              message: `Now viewing as Support Agent ${agent.name} (${agent.agentId})`,
-            });
-          }}
+          onSwitchUser={() => toast({type:'info',title:'Sign out to change accounts'})}
+          onSwitchToAgentPortal={() => toast({type:'info',title:'Sign in with an agent account'})}
           onOpenSwapModal={handleOpenSwapModal}
           onOpenExcuseModal={() => setIsExcuseModalOpen(true)}
           onUpdateSwapStatus={handleUpdateSwapStatus}
@@ -341,7 +130,7 @@ function AMSAppContent() {
           isDarkMode={isDarkMode}
           onToggleTheme={() => setIsDarkMode(!isDarkMode)}
           onOpenNotifications={() => setIsNotificationsOpen(true)}
-          onLogout={() => setCurrentUser(null)}
+          onLogout={() => { signOut(); setCurrentUser(null); setAllUsers([]); setShifts([]); setSwaps([]); setExcuses([]); setAuditLogs([]); setNotifications([]); setIsNotificationsOpen(false); }}
         />
       ) : (
         <AgentPortal
@@ -351,19 +140,8 @@ function AMSAppContent() {
           swaps={swaps}
           excuses={excuses}
           notifications={notifications}
-          onSwitchUser={(u) => setCurrentUser(u)}
-          onSwitchToAdminPortal={() => {
-            const tl =
-              allUsers.find((u) => u.role === 'TEAM_LEADER') ||
-              allUsers.find((u) => u.role === 'ADMIN') ||
-              MOCK_USERS[0];
-            setCurrentUser(tl);
-            toast({
-              type: 'success',
-              title: 'Switched to Team Leader & Admin Portal',
-              message: `Now viewing as Supervisor ${tl.name} (${tl.agentId})`,
-            });
-          }}
+          onSwitchUser={() => toast({type:'info',title:'Sign out to change accounts'})}
+          onSwitchToAdminPortal={() => toast({type:'info',title:'Sign in with an administrator account'})}
           onOpenSwapModal={handleOpenSwapModal}
           onOpenExcuseModal={() => setIsExcuseModalOpen(true)}
           onUpdateSwapStatus={handleUpdateSwapStatus}
@@ -371,7 +149,7 @@ function AMSAppContent() {
           isDarkMode={isDarkMode}
           onToggleTheme={() => setIsDarkMode(!isDarkMode)}
           onOpenNotifications={() => setIsNotificationsOpen(true)}
-          onLogout={() => setCurrentUser(null)}
+          onLogout={() => { signOut(); setCurrentUser(null); setAllUsers([]); setShifts([]); setSwaps([]); setExcuses([]); setAuditLogs([]); setNotifications([]); setIsNotificationsOpen(false); }}
         />
       )}
 
