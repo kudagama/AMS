@@ -1,5 +1,6 @@
 'use client';
 
+import { RosterManagement } from '@/components/dashboard/RosterManagement';
 import React, { useState, useEffect } from 'react';
 import { 
   User, 
@@ -381,6 +382,7 @@ export function AdminPortal({
         )}
 
         {/* Tab 5: Master Roster */}
+        {activeTab === 'roster' && ['ADMIN','SUPER_ADMIN'].includes(currentUser.role) && <RosterManagement users={allUsers}/> }
         {activeTab === 'roster' && (
           <div className="space-y-4">
             <ShiftCalendarViewer
