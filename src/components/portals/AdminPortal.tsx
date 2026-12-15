@@ -1,5 +1,6 @@
 'use client';
 
+import { AgentManagement } from '@/components/dashboard/AgentManagement';
 import { RosterManagement } from '@/components/dashboard/RosterManagement';
 import React, { useState, useEffect } from 'react';
 import { 
@@ -347,6 +348,7 @@ export function AdminPortal({
         )}
 
         {/* Tab 2: Team Live Radar */}
+        {activeTab === 'team' && ['ADMIN','SUPER_ADMIN'].includes(currentUser.role) && <AgentManagement users={allUsers}/> }
         {activeTab === 'team' && (
           <div className="space-y-4">
             <CO1TeamDirectory
