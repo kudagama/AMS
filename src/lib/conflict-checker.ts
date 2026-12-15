@@ -49,15 +49,19 @@ export function checkShiftSwapConflict(
     details.invalidShiftTypeSwap = true;
   }
 
+  const interval = (s: Shift): [number, number] => {
+    const start = Date.parse(`${s.shiftDate}T${s.startTime}:00+05:30`);
+    let end = Date.parse(`${s.shiftDate}T${s.endTime}:00+05:30`);
+    if (end < start) end += 86400000;
+    return [start, end];
+  };
+
   // Helper: check time overlap between two shifts
   const shiftsOverlap = (s1: Shift, s2: Shift): boolean => {
     if (s1.type === 'OFF_DAY' || s2.type === 'OFF_DAY') return false;
-    if (s1.shiftDate !== s2.shiftDate) return false;
 
-    const start1 = new Date(`${s1.shiftDate}T${s1.startTime}:00`).getTime();
-    const end1 = new Date(`${s1.shiftDate}T${s1.endTime}:00`).getTime();
-    const start2 = new Date(`${s2.shiftDate}T${s2.startTime}:00`).getTime();
-    const end2 = new Date(`${s2.shiftDate}T${s2.endTime}:00`).getTime();
+    const [start1, end1] = interval(s1);
+    const [start2, end2] = interval(s2);
 
     return Math.max(start1, start2) < Math.min(end1, end2);
   };
@@ -65,7 +69,7 @@ export function checkShiftSwapConflict(
   // Rule 3: Double booking for requester taking targetShift
   if (targetShift.type !== 'OFF_DAY') {
     const requesterExistingOnDate = requesterAllShifts.filter(
-      (s) => s.id !== requesterShift.id && s.shiftDate === targetShift.shiftDate && s.type !== 'OFF_DAY'
+      (s) => s.id !== requesterShift.id && s.type !== 'OFF_DAY'
     );
 
     for (const existing of requesterExistingOnDate) {
@@ -81,7 +85,7 @@ export function checkShiftSwapConflict(
   // Rule 4: Double booking for peer taking requesterShift
   if (requesterShift.type !== 'OFF_DAY') {
     const peerExistingOnDate = peerAllShifts.filter(
-      (s) => s.id !== targetShift.id && s.shiftDate === requesterShift.shiftDate && s.type !== 'OFF_DAY'
+      (s) => s.id !== targetShift.id && s.type !== 'OFF_DAY'
     );
 
     for (const existing of peerExistingOnDate) {
@@ -100,14 +104,12 @@ export function checkShiftSwapConflict(
   const checkRestPeriod = (user: User, newShift: Shift, userShifts: Shift[], excludedShiftId: string) => {
     if (newShift.type === 'OFF_DAY') return;
 
-    const newStart = new Date(`${newShift.shiftDate}T${newShift.startTime}:00`).getTime();
-    const newEnd = new Date(`${newShift.shiftDate}T${newShift.endTime}:00`).getTime();
+    const [newStart, newEnd] = interval(newShift);
 
     for (const s of userShifts) {
       if (s.id === excludedShiftId || s.type === 'OFF_DAY') continue;
 
-      const sStart = new Date(`${s.shiftDate}T${s.startTime}:00`).getTime();
-      const sEnd = new Date(`${s.shiftDate}T${s.endTime}:00`).getTime();
+      const [sStart, sEnd] = interval(s);
 
       // If s precedes newShift
       if (sEnd <= newStart && newStart - sEnd < MIN_REST_MS) {
