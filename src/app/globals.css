@@ -86,3 +86,16 @@ body {
 .pulse-glow {
   animation: pulseGlow 2s infinite ease-in-out;
 }
+
+/* Enterprise workspace polish */
+body { font-size: 14px; letter-spacing: -0.012em; }
+button, input, select, textarea { font: inherit; }
+button:not(:disabled) { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .65; }
+:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+table { font-variant-numeric: tabular-nums; }
+th { letter-spacing: .025em; }
+::selection { background: #bfdbfe; color: #172554; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
