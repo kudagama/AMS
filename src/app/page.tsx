@@ -58,17 +58,22 @@ function AMSAppContent() {
     let active = true;
     async function load() {
       try {
-        const [profiles, roster, alerts, exceptionRows] = await Promise.all([
+        const [profiles, roster, alerts, exceptionRows, swapRows, auditRows] = await Promise.all([
           supabaseRead('profiles?select=*,departments(name),shift_groups(name)'),
           supabaseRead('shifts?select=*'),
           supabaseRead('notifications?select=*&order=created_at.desc'),
-          supabaseRead('excuse_logs?select=*&order=created_at.desc')
+          supabaseRead('excuse_logs?select=*&order=created_at.desc'),
+          supabaseRead('shift_swaps?select=*&order=created_at.desc'),
+          supabaseRead('audit_logs?select=*&order=created_at.desc')
         ]);
         if (!active) return;
         const users: User[] = profiles.map((p: any) => ({id:p.id,name:p.name,email:p.email,role:p.role,agentId:p.agent_id || '',department:p.departments?.name || '',shiftGroup:p.shift_groups?.name || '',isActive:p.is_active,currentShiftStatus:p.current_shift_status,avatarUrl:p.avatar_url}));
         setAllUsers(users);
         setExcuses(exceptionRows.map((e: any) => { const u=users.find(x=>x.id===e.user_id); return {id:e.id,userId:e.user_id,userName:u?.name||'Agent',agentId:u?.agentId||'',department:u?.department||'',shiftGroup:u?.shiftGroup,category:e.category,subCategory:e.sub_category||'',reason:e.reason||'',remarks:e.remarks,fromTime:e.from_time,toTime:e.to_time,durationMinutes:e.duration_minutes,status:e.status,tlApproverId:e.approver_id,tlFeedback:e.approval_notes,reviewedAt:e.reviewed_at,createdAt:e.created_at,updatedAt:e.reviewed_at||e.created_at}; }));
-        setShifts(roster.map((s: any) => ({id:s.id,userId:s.user_id,userName:users.find(u=>u.id===s.user_id)?.name,shiftDate:s.shift_date,startTime:s.start_time.slice(0,5),endTime:s.end_time.slice(0,5),type:s.type || 'MORNING',shiftCode:s.shift_code,status:s.status,location:s.location || 'ON_SITE',notes:s.notes,allowSwap:s.allow_swap})));
+        const mappedShifts: Shift[] = roster.map((s: any) => ({id:s.id,userId:s.user_id,userName:users.find(u=>u.id===s.user_id)?.name,shiftDate:s.shift_date,startTime:s.start_time.slice(0,5),endTime:s.end_time.slice(0,5),type:s.type || 'MORNING',shiftCode:s.shift_code,status:s.status,location:s.location || 'ON_SITE',notes:s.notes,allowSwap:s.allow_swap}));
+        setShifts(mappedShifts);
+        setSwaps(swapRows.flatMap((s:any) => { const a=mappedShifts.find(x=>x.id===s.requester_shift_id), b=mappedShifts.find(x=>x.id===s.target_shift_id); if(!a||!b)return []; const u=users.find(x=>x.id===s.requester_id), v=users.find(x=>x.id===s.target_peer_id); return [{id:s.id,requesterId:s.requester_id,requesterName:u?.name||'Agent',requesterAgentId:u?.agentId||'',requesterShiftId:a.id,requesterShift:a,requesterGroup:u?.shiftGroup,targetPeerId:s.target_peer_id,targetPeerName:v?.name||'Agent',targetPeerAgentId:v?.agentId||'',targetShiftId:b.id,targetShift:b,targetGroup:v?.shiftGroup,status:s.status,swapReason:s.swap_reason,peerRespondedAt:s.peer_accepted_at,tlApproverId:s.approver_id,tlNotes:s.approval_notes,tlReviewedAt:s.approved_at,conflictCheckPassed:true,createdAt:s.created_at,updatedAt:s.updated_at}]; }));
+        setAuditLogs(auditRows.map((a:any)=>({id:a.id,actorId:a.actor_id,actorName:users.find(u=>u.id===a.actor_id)?.name||'Unknown',actorRole:users.find(u=>u.id===a.actor_id)?.role||'AGENT',action:a.action,entity:a.entity_type,entityId:a.entity_id,details:a.details||{},createdAt:a.created_at})));
         setNotifications(alerts.map((n: any) => ({id:n.id,title:n.title,message:n.message,type:n.type.toLowerCase(),timestamp:n.created_at,read:n.is_read})));
       } catch (e) { if(active) toast({type:'error',title:'Unable to load Supabase data',message:e instanceof Error?e.message:'Try signing in again.'}); }
     }
@@ -89,7 +94,7 @@ function AMSAppContent() {
   };
 
   const handleSwapCreated = async (newSwap: ShiftSwap) => {
-    toast({type:'error',title:'Not saved',message:'This workflow is awaiting Supabase migration.'});
+    try { await amsRpc('submit_swap',{p_a:newSwap.requesterShiftId,p_b:newSwap.targetShiftId,p_reason:newSwap.swapReason}); setRevision(v=>v+1); toast({type:'success',title:'Swap requested'}); } catch(e) { toast({type:'error',title:'Not saved',message:e instanceof Error?e.message:'Operation failed'}); }
   };
 
   const handleUpdateSwapStatus = async (
@@ -98,7 +103,7 @@ function AMSAppContent() {
     notes?: string,
     approverId?: string
   ) => {
-    toast({type:'error',title:'Not saved',message:'This workflow is awaiting Supabase migration.'});
+    try { await amsRpc('review_swap',{p_id:swapId,p_status:newStatus,p_notes:notes||null}); setRevision(v=>v+1); toast({type:'success',title:'Swap updated'}); } catch(e) { toast({type:'error',title:'Not saved',message:e instanceof Error?e.message:'Operation failed'}); }
   };
 
   const handleExcuseCreated = async (newExcuse: ExcuseLog) => {
