@@ -3,6 +3,14 @@ import type { User } from './types';
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
+let accessToken: string | null = null;
+export function signOut() { accessToken = null; }
+export async function supabaseRead(path: string) {
+  if (!url || !key || !accessToken) throw new Error('Sign in required');
+  const res = await fetch(url + '/rest/v1/' + path, { headers: { apikey: key, Authorization: 'Bearer ' + accessToken }, cache: 'no-store' });
+  if (!res.ok) throw new Error('Unable to load database records');
+  return res.json();
+}
 export async function signIn(email: string, password: string): Promise<User> {
   if (!url || !key) throw new Error('Supabase configuration is missing.');
   const auth = await fetch(url + '/auth/v1/token?grant_type=password', {
@@ -17,5 +25,6 @@ export async function signIn(email: string, password: string): Promise<User> {
   if (!res.ok) throw new Error('Unable to load your account profile.');
   const [p] = await res.json();
   if (!p || !p.is_active) throw new Error('Your account is not active.');
+  accessToken = session.access_token;
   return { id: p.id, name: p.name, email: p.email, role: p.role, agentId: p.agent_id || '', department: p.departments?.name || '', shiftGroup: p.shift_groups?.name || '', avatarUrl: p.avatar_url, isActive: p.is_active, currentShiftStatus: p.current_shift_status || 'OFF_SHIFT' };
 }
