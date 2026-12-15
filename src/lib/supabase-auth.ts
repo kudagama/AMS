@@ -28,3 +28,11 @@ export async function signIn(email: string, password: string): Promise<User> {
   accessToken = session.access_token;
   return { id: p.id, name: p.name, email: p.email, role: p.role, agentId: p.agent_id || '', department: p.departments?.name || '', shiftGroup: p.shift_groups?.name || '', avatarUrl: p.avatar_url, isActive: p.is_active, currentShiftStatus: p.current_shift_status || 'OFF_SHIFT' };
 }
+
+export async function managementWrite(path: string, method: 'POST' | 'PATCH', data: unknown) {
+  if (!url || !key || !accessToken) throw new Error('Sign in required');
+  const res = await fetch(url + '/rest/v1/' + path, {
+    method, headers: { apikey: key, Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(data)
+  });
+  if (!res.ok) throw new Error('Save failed: ' + (await res.json()).message);
+}
