@@ -12,13 +12,7 @@ import {
   SwapStatus
 } from '@/lib/types';
 import { 
-  MOCK_USERS, 
-  MOCK_SHIFTS, 
-  MOCK_SWAPS, 
-  MOCK_EXCUSES, 
-  MOCK_AUDIT_LOGS, 
-  MOCK_NOTIFICATIONS 
-} from '@/lib/mock-data';
+  MOCK_USERS } from '@/lib/mock-data';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { ShiftSwapModal } from '@/components/shifts/ShiftSwapModal';
 import { ExcuseFormModal } from '@/components/excuses/ExcuseFormModal';
@@ -32,16 +26,16 @@ function AMSAppContent() {
   const { toast } = useToast();
 
   // App state
-  const [currentUser, setCurrentUser] = useState<User | null>(MOCK_USERS[0]);
-  const [allUsers, setAllUsers] = useState<User[]>(MOCK_USERS);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [allUsers, setAllUsers] = useState<User[]>([]);
   const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
 
   // Domain datasets
-  const [shifts, setShifts] = useState<Shift[]>(MOCK_SHIFTS);
-  const [swaps, setSwaps] = useState<ShiftSwap[]>(MOCK_SWAPS);
-  const [excuses, setExcuses] = useState<ExcuseLog[]>(MOCK_EXCUSES);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(MOCK_AUDIT_LOGS);
-  const [notifications, setNotifications] = useState<AppNotification[]>(MOCK_NOTIFICATIONS);
+  const [shifts, setShifts] = useState<Shift[]>([]);
+  const [swaps, setSwaps] = useState<ShiftSwap[]>([]);
+  const [excuses, setExcuses] = useState<ExcuseLog[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
   // Modals state
   const [isSwapModalOpen, setIsSwapModalOpen] = useState(false);
@@ -65,28 +59,29 @@ function AMSAppContent() {
       try {
         const [usersData, shiftsData, swapsData, excusesData, auditData, notifData] =
           await Promise.all([
-            api.getUsers().catch(() => MOCK_USERS),
-            api.getShifts().catch(() => MOCK_SHIFTS),
-            api.getSwaps().catch(() => MOCK_SWAPS),
-            api.getExcuses().catch(() => MOCK_EXCUSES),
-            api.getAuditLogs().catch(() => MOCK_AUDIT_LOGS),
-            api.getNotifications().catch(() => MOCK_NOTIFICATIONS),
+            api.getUsers(),
+            api.getShifts(),
+            api.getSwaps(),
+            api.getExcuses(),
+            api.getAuditLogs(),
+            api.getNotifications(),
           ]);
 
         if (isMounted) {
-          if (usersData && usersData.length > 0) {
+          if (usersData) {
             setAllUsers(usersData);
             // Re-bind current user to matched DB record if available
             setCurrentUser((prev) => (prev ? usersData.find((u) => u.id === prev.id) || prev : prev));
           }
-          if (shiftsData && shiftsData.length > 0) setShifts(shiftsData);
-          if (swapsData && swapsData.length > 0) setSwaps(swapsData);
-          if (excusesData && excusesData.length > 0) setExcuses(excusesData);
-          if (auditData && auditData.length > 0) setAuditLogs(auditData);
-          if (notifData && notifData.length > 0) setNotifications(notifData);
+          if (shiftsData) setShifts(shiftsData);
+          if (swapsData) setSwaps(swapsData);
+          if (excusesData) setExcuses(excusesData);
+          if (auditData) setAuditLogs(auditData);
+          if (notifData) setNotifications(notifData);
         }
       } catch (err) {
-        console.warn('MongoDB API sync fallback to local datasets:', err);
+        console.error('Unable to load AMS data:', err);
+        if (isMounted) toast({ type: 'error', title: 'Unable to load data', message: 'Check your connection and reload the page.' });
       }
     }
 
