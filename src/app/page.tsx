@@ -19,6 +19,7 @@ import { LoginView } from '@/components/auth/LoginView';
 import { AgentPortal } from '@/components/portals/AgentPortal';
 import { AdminPortal } from '@/components/portals/AdminPortal';
 
+import { AttendanceReports } from '@/components/dashboard/AttendanceReports';
 import { AttendancePanel } from '@/components/dashboard/AttendancePanel';
 import { Bell, X } from 'lucide-react';
 
@@ -163,6 +164,7 @@ function AMSAppContent() {
       )}
 
       <div className="mx-auto max-w-7xl px-4 py-6"><AttendancePanel key={currentUser.id} user={currentUser} shifts={shifts} onRefresh={()=>setRevision(v=>v+1)}/></div>
+      {isSupervisor && <div className="mx-auto max-w-7xl px-4 py-6"><AttendanceReports key={currentUser.id} users={allUsers}/></div>}
       {/* Shift Swap Modal */}
       <ShiftSwapModal
         isOpen={isSwapModalOpen}
