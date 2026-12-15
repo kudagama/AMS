@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { connectToDatabase, isDatabaseConnected } from '@/lib/mongodb';
 import { UserModel } from '@/models/User';
-import { MOCK_USERS } from '@/lib/mock-data';
 
 export async function GET(request: Request) {
   try {
@@ -10,24 +9,14 @@ export async function GET(request: Request) {
     const group = searchParams.get('group');
 
     const isConnected = await isDatabaseConnected();
-    if (!isConnected) {
-      let filtered = [...MOCK_USERS];
-      if (role) filtered = filtered.filter((u) => u.role === role);
-      if (group) filtered = filtered.filter((u) => u.shiftGroup.includes(group));
-      return NextResponse.json(filtered);
-    }
+    if (!isConnected) return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
 
     await connectToDatabase();
     const query: Record<string, unknown> = {};
     if (role) query.role = role;
     if (group) query.shiftGroup = { $regex: group, $options: 'i' };
 
-    let users = await UserModel.find(query).lean();
-    if (users.length === 0 && !role && !group) {
-      // Auto-seed if empty
-      await UserModel.insertMany(MOCK_USERS);
-      users = await UserModel.find({}).lean();
-    }
+    const users = await UserModel.find(query).lean();
 
     return NextResponse.json(users);
   } catch (error) {
@@ -44,7 +33,7 @@ export async function POST(request: Request) {
     await connectToDatabase();
 
     const newUser = await UserModel.create({
-      id: body.id || `u-${Date.now().toString().slice(-4)}`,
+      id: body.id || `u-${crypto.randomUUID()}`,
       agentId: body.agentId,
       name: body.name,
       email: body.email,
