@@ -57,9 +57,11 @@ function AMSAppContent() {
     let isMounted = true;
     async function loadDataFromMongo() {
       try {
+        const users = await api.getUsers();
+        if (isMounted) setAllUsers(users);
         const [usersData, shiftsData, swapsData, excusesData, auditData, notifData] =
           await Promise.all([
-            api.getUsers(),
+            Promise.resolve(users),
             api.getShifts(),
             api.getSwaps(),
             api.getExcuses(),
